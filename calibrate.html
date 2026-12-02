@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calibrate เครื่องชั่ง · ระบบชั่งยางก้อนหลังอัด</title>
+<meta name="description" content="ทดสอบความเที่ยงตรงเครื่องชั่งยางก้อนหลังอัด">
+<link rel="icon" type="image/png" href="yang-yuen-tech-logo.png">
+<link rel="stylesheet" href="bale-scale.css">
+</head>
+<body>
+<header class="bs-header">
+  <div class="bs-brand"><img src="yang-yuen-tech-logo.png" alt="Yang Yuen Tech"><div><strong>ระบบชั่งยางก้อนหลังอัด</strong><small>Rubber Bale Scale System</small></div></div>
+  <nav class="bs-nav" aria-label="เมนูหลัก">
+    <a href="dashboard.html">ภาพรวม</a>
+    <a href="#">ชั่งน้ำหนัก</a>
+    <a href="#">ประวัติ</a>
+    <a href="calibrate.html" aria-current="page">Calibrate</a>
+    <a href="#">รายงาน</a>
+    <a href="#">ตั้งค่า</a>
+  </nav>
+</header>
+
+<main>
+  <div class="page-head">
+    <div><div class="eyebrow">/calibrate</div><h1 style="margin-top:2px">ทดสอบความเที่ยงตรงเครื่องชั่ง</h1></div>
+    <div class="branch-tabs" role="tablist" aria-label="เลือกสาขา" id="tabs"></div>
+  </div>
+
+  <div class="notice">
+    <div><b>ช่วงทดลองใช้งาน (Pilot)</b> · เปิดใช้ Calibrate เฉพาะสาขา <b id="pilotList"></b> ก่อน สาขาอื่นยังชั่งได้ตามปกติและไม่ถูกระงับ</div>
+    <small>เปิดสาขาอื่นได้ที่ ตั้งค่า › สาขาและเครื่องชั่ง</small>
+  </div>
+
+  <div class="notice warn" role="note">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8A4100" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"></path><path d="M12 10v5M12 18v.01"></path></svg>
+    <div>เครื่องชั่งที่ <b>ยังไม่ผ่าน Calibrate</b> หรือ <b>เกินกำหนดทดสอบ</b> จะถูกระงับ — หน้า "ชั่งน้ำหนัก" ของเครื่องนั้นบันทึกไม่ได้ จนกว่าผลทดสอบใหม่จะได้รับอนุมัติ</div>
+  </div>
+
+  <section class="panel" style="overflow:hidden">
+    <div class="panel-head">
+      <h2>สถานะเครื่องชั่ง · <span data-scope></span></h2>
+      <div class="legend"><span class="badge ok">พร้อมใช้งาน</span><span class="badge pending">รออนุมัติ</span><span class="badge bad">ระงับใช้งาน</span><span class="badge late">เกินกำหนดทดสอบ</span></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>สาขา</th><th>เครื่องชั่ง (SCALE_ID)</th><th class="num">พิกัด</th><th>ทดสอบล่าสุด</th><th>เลขที่ทดสอบ</th><th class="num">ผ่าน (ครั้ง)</th><th>ครบกำหนดถัดไป</th><th>สถานะ</th><th></th></tr></thead>
+        <tbody id="scales"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="split">
+    <section class="panel main-col" style="flex-basis:640px;padding:18px;display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px">
+        <h2 style="font-size:18px">บันทึกผลทดสอบใหม่</h2>
+        <span class="ph">เลขที่ทดสอบ: สร้างอัตโนมัติเมื่อส่ง</span>
+      </div>
+      <div class="form-grid">
+        <label class="field">สาขา / เครื่องชั่ง *<select id="target" required></select></label>
+        <label class="field">ชุดตุ้มน้ำหนักมาตรฐาน *<select required><option>[รหัสชุดตุ้ม]</option></select></label>
+        <div class="field">น้ำหนักทดสอบ 3 ระดับ<div class="static mono" style="font-size:16px">110 · 80 · 40 kg</div></div>
+        <div class="field">เกณฑ์ผ่าน<div class="static">ผ่าน 2 ใน 3 ครั้ง · ช่วงยอมรับ ± [x] kg</div></div>
+      </div>
+      <div class="muted">ตุ้มในชุด: <span class="ph">[รหัส] [kg] หมดอายุ [วันที่] · …</span></div>
+
+      <div class="rounds" id="rounds"></div>
+      <div class="muted">กด "อ่านค่าจากหัวอ่าน" เมื่อน้ำหนักนิ่ง · ยกตุ้มลงจนเหลือไม่เกิน 5 กก. ก่อนชั่งครั้งถัดไป</div>
+
+      <div class="summary">
+        <div><div class="muted" style="color:var(--ink-2)">สรุปผลทดสอบ (เกณฑ์ผ่าน 2 ใน 3)</div><div class="v">ผ่าน <span id="passCount"></span> / 3 ครั้ง</div></div>
+        <span class="pill" id="overall"></span>
+      </div>
+
+      <label class="field">หมายเหตุ<textarea rows="2" id="note"></textarea></label>
+      <div class="actions">
+        <button type="button" class="btn" id="reset" style="padding:0 18px">ล้างค่า</button>
+        <button type="button" class="btn btn-ok" id="submit" style="padding:0 20px">ส่งผลทดสอบเพื่อขออนุมัติ</button>
+      </div>
+    </section>
+
+    <div class="side-col" style="display:flex;flex-direction:column;gap:16px">
+      <section class="panel panel-pad" style="gap:10px">
+        <h2>รออนุมัติ (Admin)</h2>
+        <div id="pending" style="display:flex;flex-direction:column;gap:10px"></div>
+        <div class="muted" style="font-size:11px">ไม่อนุมัติต้องระบุเหตุผล · เครื่องยังคงระงับใช้งาน</div>
+      </section>
+      <section class="panel panel-pad" style="gap:8px">
+        <h2>ใบรับรองตุ้มใกล้หมดอายุ</h2>
+        <div id="certs"></div>
+        <a href="#" style="font-size:13px;font-weight:600;text-decoration:none;margin-top:4px">จัดการตุ้มน้ำหนักมาตรฐาน</a>
+      </section>
+    </div>
+  </div>
+
+  <section class="panel" style="overflow:hidden">
+    <div class="panel-head">
+      <h2>ประวัติการทดสอบ · <span data-scope></span></h2>
+      <div style="display:flex;gap:8px"><button type="button" class="btn" style="height:36px;font-size:13px;padding:0 12px">Export Excel</button><button type="button" class="btn" style="height:36px;font-size:13px;padding:0 12px">พิมพ์ใบรายงาน A4</button></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>วันเวลา</th><th>เลขที่ทดสอบ</th><th>สาขา</th><th>เครื่องชั่ง</th><th>ชุดตุ้ม</th><th class="num">ครั้งที่ 1 (110 kg)</th><th class="num">ครั้งที่ 2 (80 kg)</th><th class="num">ครั้งที่ 3 (40 kg)</th><th class="num">ผ่าน (ครั้ง)</th><th>ผล</th><th>ผู้ทดสอบ</th><th>ผู้อนุมัติ</th></tr></thead>
+        <tbody id="history"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="page-foot">ช่อง [ ] คือข้อมูลที่จะดึงจากระบบ · รอบการทดสอบ, ช่วงยอมรับ และผู้มีสิทธิ์อนุมัติ กำหนดที่เมนูตั้งค่า</div>
+</main>
+
+<script src="bale-scale.js"></script>
+<script>
+const { branches, $, esc, scope, shown, renderTabs } = BS;
+const WEIGHTS = [110, 80, 40];
+const pilot = branches.filter((b) => b.calibrate);
+let sel = pilot[0] ? pilot[0].id : 'all';
+let target = '';   // "LT · เครื่อง 1"
+let got = {};      // round number -> read done
+
+function scaleOptions() {
+  const opts = [];
+  pilot.forEach((b) => { for (let i = 1; i <= b.scales; i++) opts.push(b.id + ' · เครื่อง ' + i); });
+  return opts;
+}
+
+function render() {
+  const list = shown(sel);
+  const onShown = list.filter((b) => b.calibrate);
+  document.querySelectorAll('[data-scope]').forEach((e) => { e.textContent = scope(sel); });
+  $('#pilotList').textContent = pilot.map((b) => b.id).join(', ');
+  renderTabs($('#tabs'), sel, (id) => { sel = id; render(); });
+
+  const rows = [];
+  list.forEach((b) => {
+    if (!b.calibrate) { rows.push(`<tr class="off"><td style="font-weight:600">${esc(b.id)}</td><td colspan="7">ยังไม่เปิดใช้ Calibrate — อยู่นอกช่วง Pilot</td><td></td></tr>`); return; }
+    for (let i = 1; i <= b.scales; i++) {
+      const t = b.id + ' · เครื่อง ' + i;
+      rows.push(`<tr><td style="font-weight:600">${esc(b.id)}</td><td class="ph">[SCALE_ID] เครื่อง ${i}</td><td class="num mono">300 kg</td><td class="ph">[วันเวลา]</td><td class="ph">[เลขที่]</td><td class="num ph">[n] / 3</td><td class="ph">[วันที่]</td><td><span class="badge">[สถานะ]</span></td><td><button type="button" class="btn btn-outline" style="height:34px;font-size:13px;padding:0 12px" data-target="${esc(t)}">ทดสอบ</button></td></tr>`);
+    }
+  });
+  $('#scales').innerHTML = rows.join('');
+
+  const opts = scaleOptions();
+  $('#target').innerHTML = `<option value="" disabled ${target ? '' : 'selected'}>${esc((pilot[0] ? pilot[0].id : '') + ' · เลือกเครื่องชั่ง')}</option>` +
+    opts.map((o) => `<option ${o === target ? 'selected' : ''}>${esc(o)}</option>`).join('');
+
+  $('#rounds').innerHTML = WEIGHTS.map((w, idx) => {
+    const n = idx + 1, ok = !!got[n];
+    return `<div class="round${ok ? ' done' : ''}">
+      <div class="row"><span class="title">ครั้งที่ ${n}</span><span>${ok ? 'อ่านค่าแล้ว' : 'รอชั่ง'}</span></div>
+      <div class="target"><span>น้ำหนักทดสอบ</span><b>${w} kg</b></div>
+      <div class="snapshot">ภาพ Snapshot จากกล้อง</div>
+      <div class="row" style="align-items:baseline"><span>น้ำหนักที่อ่านได้</span><span class="read">${ok ? '[kg]' : '—'}</span></div>
+      <div class="row"><span>ผลต่าง</span><span class="mono">${ok ? '[±kg]' : '—'}</span></div>
+      <div class="row"><span>ผลครั้งนี้</span><span class="badge" style="color:var(--ink-2)">${ok ? '[ผ่าน / ไม่ผ่าน]' : '—'}</span></div>
+      <button type="button" class="btn ${ok ? '' : 'btn-primary'}" data-round="${n}">${ok ? 'อ่านค่าใหม่' : 'อ่านค่าจากหัวอ่าน'}</button>
+    </div>`;
+  }).join('');
+
+  const done = WEIGHTS.every((_, i) => got[i + 1]);
+  $('#passCount').textContent = done ? '[n]' : '—';
+  $('#overall').textContent = done ? '[ผ่าน / ไม่ผ่าน]' : 'รอชั่งให้ครบ 3 ครั้ง';
+  $('#submit').disabled = !done;
+
+  const items = onShown.length ? [1, 2] : [];
+  $('#pending').innerHTML = items.map(() => `<div class="pending-item"><div><div style="font-weight:600;font-size:13px">LT · <span class="ph">[SCALE_ID]</span></div><div class="ph">[เลขที่] · ผ่าน [n]/3 · [ผู้ทดสอบ]</div></div><div class="btns"><button type="button" class="btn btn-ok">อนุมัติ</button><button type="button" class="btn btn-bad">ไม่อนุมัติ</button></div></div>`).join('');
+  $('#certs').innerHTML = items.map(() => `<div class="cert-item"><span><b>LT</b> · <span class="ph">[รหัสตุ้ม]</span></span><span class="mono">[วันหมดอายุ]</span></div>`).join('');
+  $('#history').innerHTML = (onShown.length ? [1, 2, 3, 4] : []).map(() => `<tr><td class="ph">[วันเวลา]</td><td class="ph">[เลขที่]</td><td style="font-weight:600">LT</td><td class="ph">[SCALE_ID]</td><td class="ph">[ชุดตุ้ม]</td><td class="num ph">[kg] ✓/✗</td><td class="num ph">[kg] ✓/✗</td><td class="num ph">[kg] ✓/✗</td><td class="num ph">[n] / 3</td><td><span class="badge">[ผล]</span></td><td class="ph">[ชื่อ]</td><td class="ph">[ชื่อ]</td></tr>`).join('');
+}
+
+$('#scales').onclick = (e) => {
+  const b = e.target.closest('[data-target]');
+  if (!b) return;
+  target = b.dataset.target; got = {}; render();
+  $('#target').scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+$('#target').onchange = (e) => { target = e.target.value; got = {}; render(); };
+$('#rounds').onclick = (e) => {
+  const b = e.target.closest('[data-round]');
+  // Reading from the scale head is not connected yet; mark the round as read.
+  if (b) { got = { ...got, [b.dataset.round]: true }; render(); }
+};
+$('#reset').onclick = () => { got = {}; $('#note').value = ''; render(); };
+render();
+</script>
+</body>
+</html>

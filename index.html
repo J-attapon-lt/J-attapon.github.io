@@ -1,0 +1,290 @@
+<style>
+    * {
+        background-color: #352e2e;
+        font-family: monospace;
+        color: rgb(60, 255, 1);
+        padding: 0px;
+    }
+
+    button,
+    datalist {
+        background-color: rgb(85, 85, 85);
+    }
+
+    button:disabled {
+        opacity: 0.4;
+    }
+
+    input[type=text] {
+        color: rgb(179, 255, 179);
+        background-color: rgb(102, 86, 86);
+        border: 1px solid;
+        border-color: #696 #363 #363 #696;
+    }
+
+    [type="checkbox"] {
+        vertical-align: middle;
+    }
+
+    #status {
+        padding: 0 6px;
+    }
+
+    #serialResults {
+        font-family: monospace;
+        white-space: pre;
+        height: calc(100% - 120px);
+        width: calc(100% - 20px);
+        border-style: solid;
+        overflow: scroll;
+        background-color: rgb(88, 92, 92);
+        padding: 10px;
+        margin: 0px;
+    }
+</style>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fastest Serial terminal in your browser for Chrome.</title>
+<meta name="Description" content="Set your baud speed and hit connect.
+ A serial terminal that runs with out any plugins in chrome.">
+<button class="active" onclick="location.href='settings.html'">&#9881;</button>
+<button class="active" onclick="location.href='advanced_terminal/src/html/index.html'">&#128435;</button>
+<button id="btnConnect" onclick="connectSerial()">Connect</button>
+<button id="btnDisconnect" onclick="disconnectSerial()" disabled>Disconnect</button>
+Baud:
+<input type="text" id="baud" list="baudList" style="width: 10ch;" onclick="this.value = ''"
+    onchange="localStorage.baud = this.value">
+<datalist id="baudList">
+    <option value="110">110</option>
+    <option value="300">300</option>
+    <option value="600">600</option>
+    <option value="1200">1200</option>
+    <option value="2400">2400</option>
+    <option value="4800">4800</option>
+    <option value="9600">9600</option>
+    <option value="14400">14400</option>
+    <option value="19200">19200</option>
+    <option value="38400">38400</option>
+    <option value="57600">57600</option>
+    <option value="115200">115200</option>
+    <option value="128000">128000</option>
+    <option value="256000">256000</option>
+</datalist>
+<button onclick="clearTerminal()">Clear</button>
+<span id="status">Disconnected</span>
+
+<br>
+<input type="text" id="lineToSend" style="width:calc(100% - 165px)">
+<button onclick="sendSerialLine()" style="width:45px">Send</button>
+<button onclick="sendCharacterNumber()" style="width:100px" title="ส่งรหัสอักขระ เช่น 3 = Ctrl+C, 27 = ESC">Send Char</button>
+<br>
+
+<label for="carriageReturn">
+    <input type="checkbox" id="carriageReturn" onclick="localStorage.carriageReturn = this.checked;" checked>send with
+    \r
+</label>
+
+<label for="addLine">
+    <input type="checkbox" id="addLine" onclick="localStorage.addLine = this.checked;" checked>send with \n
+</label>
+
+<label for="echoOn">
+    <input type="checkbox" id="echoOn" onclick="localStorage.echoOn = this.checked;" checked>echo
+</label>
+
+<label for="hexMode">
+    <input type="checkbox" id="hexMode" onclick="localStorage.hexMode = this.checked;">HEX
+</label>
+
+
+<br>
+<div id="serialResults">
+</div>
+<script>
+    var port, reader, writer, readLoopPromise, historyIndex = -1;
+    var keepReading = false;
+    const lineHistory = [];
+    const textEncoder = new TextEncoder();
+    let textDecoder = new TextDecoder();
+    const MAX_TERMINAL_CHARS = 3000;
+
+    const serialResultsDiv = document.getElementById("serialResults");
+    const statusSpan = document.getElementById("status");
+
+    function setConnectedUI(connected, text) {
+        document.getElementById("btnConnect").disabled = connected;
+        document.getElementById("btnDisconnect").disabled = !connected;
+        statusSpan.textContent = text || (connected ? "Connected" : "Disconnected");
+    }
+
+    async function connectSerial() {
+        if (!("serial" in navigator)) {
+            alert("เบราว์เซอร์นี้ไม่รองรับ Web Serial API (ใช้ Chrome / Edge บนเดสก์ท็อป ผ่าน HTTPS หรือ localhost)");
+            return;
+        }
+        if (port) return; // เชื่อมต่ออยู่แล้ว
+        const baudRate = parseInt(document.getElementById("baud").value, 10);
+        if (!Number.isInteger(baudRate) || baudRate <= 0) {
+            alert("ค่า Baud ไม่ถูกต้อง");
+            return;
+        }
+        try {
+            // Prompt user to select any serial port.
+            port = await navigator.serial.requestPort();
+            await port.open({ baudRate: baudRate });
+            let settings = {};
+
+            if (localStorage.dtrOn == "true") settings.dataTerminalReady = true;
+            if (localStorage.rtsOn == "true") settings.requestToSend = true;
+            if (Object.keys(settings).length > 0) await port.setSignals(settings);
+
+            writer = port.writable.getWriter();
+            textDecoder = new TextDecoder();
+            keepReading = true;
+            setConnectedUI(true, "Connected @ " + baudRate);
+            readLoopPromise = listenToPort();
+        } catch (e) {
+            await cleanupPort();
+            alert("Serial Connection Failed " + e);
+        }
+    }
+
+    async function disconnectSerial() {
+        if (!port) return;
+        keepReading = false;
+        try {
+            if (reader) await reader.cancel(); // ทำให้ reader.read() คืนค่า done
+        } catch (e) { console.warn(e); }
+        if (readLoopPromise) await readLoopPromise.catch(() => {});
+        await cleanupPort();
+    }
+
+    async function cleanupPort() {
+        try { if (writer) writer.releaseLock(); } catch (e) { console.warn(e); }
+        writer = undefined;
+        try { if (port) await port.close(); } catch (e) { console.warn(e); }
+        port = undefined;
+        reader = undefined;
+        readLoopPromise = undefined;
+        setConnectedUI(false);
+    }
+
+    async function writeText(text) {
+        if (!writer) {
+            alert("ยังไม่ได้เชื่อมต่อพอร์ต");
+            return false;
+        }
+        await writer.write(textEncoder.encode(text));
+        return true;
+    }
+
+    async function sendCharacterNumber() {
+        const input = document.getElementById("lineToSend");
+        const code = parseInt(input.value, 10);
+        if (!Number.isInteger(code) || code < 0 || code > 0x10FFFF) {
+            alert("ใส่ตัวเลขรหัสอักขระ เช่น 3 (Ctrl+C), 13 (CR), 27 (ESC)");
+            return;
+        }
+        const ch = String.fromCodePoint(code);
+        if (await writeText(ch)) {
+            if (document.getElementById("echoOn").checked) appendToTerminal("> [char " + code + "]\n");
+            input.value = "";
+        }
+    }
+
+    async function sendSerialLine() {
+        const input = document.getElementById("lineToSend");
+        let dataToSend = input.value;
+        lineHistory.unshift(dataToSend);
+        historyIndex = -1; // No history entry selected
+        if (document.getElementById("carriageReturn").checked == true) dataToSend = dataToSend + "\r";
+        if (document.getElementById("addLine").checked == true) dataToSend = dataToSend + "\n";
+        if (await writeText(dataToSend)) {
+            if (document.getElementById("echoOn").checked == true) appendToTerminal("> " + dataToSend);
+            input.value = "";
+        }
+    }
+
+    function toHex(bytes) {
+        let out = "";
+        for (const b of bytes) out += b.toString(16).toUpperCase().padStart(2, "0") + " ";
+        return out;
+    }
+
+    async function listenToPort() {
+        // อ่านเป็นไบต์ดิบ แล้วค่อยเลือกแสดงเป็นข้อความหรือ HEX
+        while (port && port.readable && keepReading) {
+            reader = port.readable.getReader();
+            try {
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break; // reader.cancel() ถูกเรียก
+                    if (!value || value.length === 0) continue;
+                    if (document.getElementById("hexMode").checked) {
+                        appendToTerminal(toHex(value));
+                    } else {
+                        appendToTerminal(textDecoder.decode(value, { stream: true }));
+                    }
+                }
+            } catch (e) {
+                // เช่น framing/parity/buffer overrun error (อ่านต่อได้) หรือสายหลุด (อ่านต่อไม่ได้)
+                appendToTerminal("\n[read error] " + e + "\n");
+            } finally {
+                reader.releaseLock();
+            }
+        }
+    }
+
+    function clearTerminal() {
+        serialResultsDiv.textContent = "";
+    }
+
+    function appendToTerminal(newStuff) {
+        // ใช้ textContent เพื่อไม่ให้ข้อมูลจากอุปกรณ์ถูกตีความเป็น HTML
+        let text = serialResultsDiv.textContent + newStuff;
+        if (text.length > MAX_TERMINAL_CHARS) text = text.slice(text.length - MAX_TERMINAL_CHARS);
+        serialResultsDiv.textContent = text;
+
+        //scroll down to bottom of div
+        serialResultsDiv.scrollTop = serialResultsDiv.scrollHeight;
+    }
+
+    function scrollHistory(direction) {
+        // Clamp the value between -1 and history length
+        historyIndex = Math.max(Math.min(historyIndex + direction, lineHistory.length - 1), -1);
+        if (historyIndex >= 0) {
+            document.getElementById("lineToSend").value = lineHistory[historyIndex];
+        } else {
+            document.getElementById("lineToSend").value = "";
+        }
+    }
+
+    document.getElementById("lineToSend").addEventListener("keyup", function (event) {
+        if (event.key === "Enter") {
+            sendSerialLine();
+        } else if (event.key === "ArrowUp") {
+            scrollHistory(1);
+        } else if (event.key === "ArrowDown") {
+            scrollHistory(-1);
+        }
+    });
+
+    // อุปกรณ์ถูกถอดสายระหว่างใช้งาน
+    if ("serial" in navigator) {
+        navigator.serial.addEventListener("disconnect", async (event) => {
+            if (port && event.target === port) {
+                keepReading = false;
+                appendToTerminal("\n[device disconnected]\n");
+                if (readLoopPromise) await readLoopPromise.catch(() => {});
+                await cleanupPort();
+            }
+        });
+    }
+
+    document.getElementById("baud").value = (localStorage.baud == undefined ? 9600 : localStorage.baud);
+    document.getElementById("addLine").checked = (localStorage.addLine == "false" ? false : true);
+    document.getElementById("carriageReturn").checked = (localStorage.carriageReturn == "false" ? false : true);
+    document.getElementById("echoOn").checked = (localStorage.echoOn == "false" ? false : true);
+    document.getElementById("hexMode").checked = (localStorage.hexMode == "true");
+</script>
+<br> © 2021 Autodrop3d Source <a
+    href="https://github.com/autodrop3d/serialTerminal.com">https://github.com/autodrop3d/serialTerminal.com</a>

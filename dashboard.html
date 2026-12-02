@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ภาพรวมการชั่ง · ระบบชั่งยางก้อนหลังอัด</title>
+<meta name="description" content="Dashboard ภาพรวมการชั่งยางก้อนหลังอัด 5 สาขา">
+<link rel="icon" type="image/png" href="yang-yuen-tech-logo.png">
+<link rel="stylesheet" href="bale-scale.css">
+</head>
+<body>
+<header class="bs-header">
+  <div class="bs-brand"><img src="yang-yuen-tech-logo.png" alt="Yang Yuen Tech"><div><strong>ระบบชั่งยางก้อนหลังอัด</strong><small>Rubber Bale Scale System</small></div></div>
+  <nav class="bs-nav" aria-label="เมนูหลัก">
+    <a href="dashboard.html" aria-current="page">ภาพรวม</a>
+    <a href="#">ชั่งน้ำหนัก</a>
+    <a href="#">ประวัติ</a>
+    <a href="calibrate.html">Calibrate</a>
+    <a href="#">รายงาน</a>
+    <a href="#">ตั้งค่า</a>
+  </nav>
+</header>
+
+<main>
+  <div class="page-head">
+    <h1>ภาพรวมการชั่ง · <span data-scope></span></h1>
+    <form class="filters" id="filters">
+      <label class="field">ตั้งแต่<input type="date" name="from" style="width:140px"></label>
+      <label class="field">ถึง<input type="date" name="to" style="width:140px"></label>
+      <label class="field">ประเภทสินค้า<select name="product" style="width:140px"><option>ทั้งหมด</option></select></label>
+      <label class="field">เกรด<select name="grade" style="width:110px"><option>ทั้งหมด</option></select></label>
+      <label class="field">รูปแบบบรรจุ<select name="pack" style="width:130px"><option>ทั้งหมด</option></select></label>
+      <button type="submit" class="btn btn-primary">แสดงข้อมูล</button>
+    </form>
+  </div>
+
+  <div class="branch-tabs" role="tablist" aria-label="เลือกสาขา" id="tabs"></div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="label">ชั่งวันนี้</div><div class="value">—<span> รายการ</span></div></div>
+    <div class="kpi"><div class="label">น้ำหนักรวมวันนี้</div><div class="value">—<span> kg</span></div></div>
+    <div class="kpi"><div class="label">ตามตัวกรอง</div><div class="value sm">— รายการ · — kg</div></div>
+    <div class="kpi warn"><div class="label">ก้อนนอกช่วงยอมรับ</div><div class="value">—<span> ก้อน</span></div></div>
+    <div class="kpi"><div class="label">หัวอ่านเชื่อมต่ออยู่</div><div class="value">— / <b id="scaleTotal" style="font-weight:inherit"></b><span> เครื่อง</span></div></div>
+  </div>
+
+  <div class="branch-cards" id="cards"></div>
+
+  <div class="split">
+    <section class="panel panel-pad main-col">
+      <div style="display:flex;justify-content:space-between;align-items:baseline"><h2>น้ำหนักรวมแยกสาขา</h2><span class="muted">kg ตามตัวกรอง</span></div>
+      <div id="bars" style="display:flex;flex-direction:column;gap:12px"></div>
+      <div class="shifts">
+        <div class="shift"><div class="muted">กะเช้า</div><div class="v">— รายการ · — kg</div></div>
+        <div class="shift"><div class="muted">กะบ่าย</div><div class="v">— รายการ · — kg</div></div>
+        <div class="shift"><div class="muted">กะดึก</div><div class="v">— รายการ · — kg</div></div>
+      </div>
+    </section>
+
+    <section class="panel panel-pad side-col" style="gap:10px">
+      <h2>ก้อนนอกช่วงน้ำหนัก ล่าสุด</h2>
+      <div class="muted">เทียบกับน้ำหนักต่ำสุด–สูงสุดของรูปแบบบรรจุ</div>
+      <div id="alerts" style="display:flex;flex-direction:column;gap:10px"></div>
+    </section>
+  </div>
+
+  <section class="panel" style="overflow:hidden">
+    <div class="panel-head"><h2>รายการชั่งล่าสุด · <span data-scope></span></h2><a href="#">ดูประวัติทั้งหมด</a></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>เลขที่</th><th>วันเวลา</th><th>สาขา</th><th>เครื่องชั่ง</th><th>ประเภทสินค้า</th><th>เกรดสินค้า</th><th>รูปแบบบรรจุ</th><th>หน่วย</th><th>Lot</th><th class="num">น้ำหนัก (kg)</th><th>ผล</th><th>ผู้ชั่ง</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="page-foot">ช่อง [ ] และ — คือข้อมูลที่จะดึงจากระบบ · เครื่องชั่งทุกเครื่องพิกัด 300 kg · Rubber Bale Scale System</div>
+</main>
+
+<script src="bale-scale.js"></script>
+<script>
+const { branches, $, esc, scope, shown, renderTabs } = BS;
+let sel = 'all';
+
+function render() {
+  const list = shown(sel);
+  document.querySelectorAll('[data-scope]').forEach((e) => { e.textContent = scope(sel); });
+  renderTabs($('#tabs'), sel, pick);
+  $('#scaleTotal').textContent = branches.reduce((s, b) => s + b.scales, 0) + '+';
+
+  $('#cards').innerHTML = branches.map((b) => {
+    const chips = b.scales
+      ? Array.from({ length: b.scales }, (_, i) => `<span class="chip">เครื่อง ${i + 1}</span>`).join('')
+      : '<span class="chip">[ยังไม่ระบุเครื่องชั่ง]</span>';
+    return `<button type="button" class="branch-card" aria-pressed="${sel === b.id}" data-id="${esc(b.id)}">
+      <div class="top"><span class="name">${esc(b.id)}</span><span class="muted">${b.scales ? b.scales + ' เครื่องชั่ง' : '— เครื่องชั่ง'}</span></div>
+      <div class="chips">${chips}</div>
+      <div class="stat3"><div><div class="k">วันนี้</div><div class="v">—</div></div><div><div class="k">น้ำหนัก kg</div><div class="v">—</div></div><div class="warn"><div class="k">นอกช่วง</div><div class="v">—</div></div></div>
+      <div class="meter"><i style="width:0%"></i></div>
+      <div class="muted" style="font-size:11px">อยู่ในช่วงยอมรับ — % ของก้อนที่ชั่งวันนี้</div>
+    </button>`;
+  }).join('');
+
+  $('#bars').innerHTML = list.map((b) => `<div class="bar-row"><strong>${esc(b.id)}</strong><div class="bar"><i style="width:0%"></i></div><span class="mono num" style="color:var(--ink-3)">— kg</span></div>`).join('');
+
+  $('#alerts').innerHTML = list.slice(0, 4).map((b) => `<div class="alert-item"><div><div class="t">${esc(b.id)} · <span class="ph">[Lot]</span></div><div class="ph">[เลขที่] · [น้ำหนัก] kg · ช่วง [min]–[max]</div></div><a href="#">เปิด NCR</a></div>`).join('');
+
+  const rows = [];
+  list.forEach((b) => { const n = sel === 'all' ? 1 : 3; for (let i = 0; i < n; i++) rows.push(b.id); });
+  $('#rows').innerHTML = rows.map((id) => `<tr><td class="ph">[เลขที่]</td><td class="ph">[วันเวลา]</td><td style="font-weight:600">${esc(id)}</td><td class="ph">[SCALE_ID]</td><td class="ph">[สินค้า]</td><td class="ph">[เกรด]</td><td class="ph">[รูปแบบบรรจุ]</td><td class="ph">[หน่วย]</td><td class="ph">[Lot]</td><td class="num ph">[kg]</td><td><span class="badge">ผ่าน / นอกช่วง</span></td><td class="ph">[ผู้ชั่ง]</td></tr>`).join('');
+}
+
+function pick(id) { sel = id; render(); }
+$('#cards').onclick = (e) => { const c = e.target.closest('.branch-card'); if (c) pick(c.dataset.id); };
+// Filters are not connected to data yet; keep the page from reloading.
+$('#filters').onsubmit = (e) => { e.preventDefault(); };
+render();
+</script>
+</body>
+</html>
