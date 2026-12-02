@@ -11,4 +11,4 @@
 
 ## GitHub Pages
 
-เปิด Settings → Pages แล้วเลือก Deploy from a branch, branch `main`, folder `/ (root)`# J-attapon.github.io
+เปิด Settings → Pages แล้วเลือก Deploy from a branch, branch `main`, folder `/ (root)`
